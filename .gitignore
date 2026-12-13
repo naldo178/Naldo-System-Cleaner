@@ -1,0 +1,8 @@
+__pycache__/
+*.pyc
+*.snap
+*.log
+*.backup*
+.env
+*.key
+*.pem

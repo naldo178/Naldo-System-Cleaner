@@ -1,0 +1,31 @@
+name: naldo-system-cleaner
+title: Naldo System Cleaner
+base: core22
+version: '1.9-beta'
+summary: Limpeza e monitoramento para Linux
+description: |
+  Aplicativo de limpeza e monitoramento do Linux.
+  Analise de arquivos removiveis, armazenamento,
+  memoria RAM, processador e temperatura.
+  Gerenciamento de arquivos e aplicativos.
+grade: devel
+confinement: classic
+
+apps:
+  naldo-system-cleaner:
+    command: app/iniciar.sh
+
+parts:
+  cleaner:
+    plugin: dump
+    source: app
+    organize:
+      '*': app/
+    stage-packages:
+      - python3
+      - python3-tk
+      - libx11-6
+      - libxext6
+      - libxrender1
+      - libxft2
+      - libfontconfig1

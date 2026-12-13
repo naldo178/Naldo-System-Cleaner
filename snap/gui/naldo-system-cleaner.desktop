@@ -1,0 +1,8 @@
+[Desktop Entry]
+Name=Naldo System Cleaner
+Comment=Limpeza e monitoramento do Linux
+Exec=naldo-system-cleaner
+Icon=${SNAP}/meta/gui/naldo-system-cleaner.png
+Terminal=false
+Type=Application
+Categories=System;Utility;
