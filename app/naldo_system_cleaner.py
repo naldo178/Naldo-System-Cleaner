@@ -4,6 +4,69 @@ import os, stat, time, shutil, subprocess, threading, queue, tkinter as tk
 from tkinter import ttk, messagebox
 from pathlib import Path
 
+
+def naldo_menu_mouse(event):
+    import tkinter as tk
+
+    campo = event.widget
+    menu = tk.Menu(campo, tearoff=0)
+
+    menu.add_command(
+        label="Recortar",
+        command=lambda: campo.event_generate("<<Cut>>")
+    )
+    menu.add_command(
+        label="Copiar",
+        command=lambda: campo.event_generate("<<Copy>>")
+    )
+    menu.add_command(
+        label="Colar",
+        command=lambda: campo.event_generate("<<Paste>>")
+    )
+    menu.add_separator()
+    menu.add_command(
+        label="Apagar",
+        command=lambda: campo.event_generate("<<Clear>>")
+    )
+
+    def selecionar():
+        if isinstance(campo, tk.Text):
+            campo.tag_add("sel", "1.0", "end-1c")
+        else:
+            campo.selection_range(0, "end")
+
+    menu.add_command(
+        label="Selecionar tudo",
+        command=selecionar
+    )
+
+    campo.focus_set()
+
+    try:
+        menu.tk_popup(event.x_root, event.y_root)
+    finally:
+        menu.grab_release()
+
+    return "break"
+
+
+import tkinter as _naldo_tk
+
+_naldo_init_original = _naldo_tk.Tk.__init__
+
+def _naldo_init_mouse(self, *args, **kwargs):
+    _naldo_init_original(self, *args, **kwargs)
+
+    for classe in ("Entry", "TEntry", "Text", "TCombobox"):
+        self.bind_class(
+            classe, "<Button-3>",
+            naldo_menu_mouse, add="+"
+        )
+
+_naldo_tk.Tk.__init__ = _naldo_init_mouse
+
+
+
 HOME = Path.home()
 BG='#10232d'; PANEL='#18343e'; FG='#edf6f7'; MUTED='#aec6cd'; GREEN='#28d5b0'
 PIX='ebbd9a11-7173-408f-901e-5b467f0c8412'
@@ -1294,10 +1357,51 @@ class App:
                             for path in (base/'exports/share/applications').glob(pkg+'*.desktop'):
                                 if path.stem==pkg or path.stem.startswith(pkg+'.'):add(path,'Flatpak '+scope,pkg,a[1] if len(a)>1 else '—')
                 if shutil.which('snap'):
-                    installed={l.split()[0] for l in query(['snap','list'])[1:] if l.split()}
+                    installed = {}
+
+                    for line in query(['snap', 'list'])[1:]:
+                        cols = line.split()
+                        if len(cols) >= 6:
+                            installed[cols[0]] = cols
+
                     for path in Path('/var/lib/snapd/desktop/applications').glob('*.desktop'):
-                        pkg=path.name.split('_',1)[0]
-                        if pkg in installed:add(path,'Snap',pkg,'—')
+                        pkg = path.name.split('_', 1)[0]
+                        if pkg in installed:
+                            add(path, 'Snap', pkg, '—')
+
+                    existentes = {
+                        r[4] for r in found if r[2] == 'Snap'
+                    }
+
+                    for pkg, cols in installed.items():
+                        if pkg in existentes:
+                            continue
+
+                        notas = cols[-1].split(',')
+
+                        protegido = (
+                            pkg in {
+                                'core', 'core18', 'core20',
+                                'core22', 'core24', 'core26',
+                                'snapd', 'bare', 'lxd',
+                                'snapcraft', 'naldo-system-cleaner'
+                            }
+                            or 'base' in notas
+                            or 'core' in notas
+                            or 'snapd' in notas
+                        )
+
+                        descricao = (
+                            'Componente protegido do sistema'
+                            if protegido else
+                            'Aplicativo Snap sem interface grafica'
+                        )
+
+                        found.append((
+                            pkg, descricao, 'Snap', '—',
+                            pkg, '', 'snap run ' + pkg,
+                            protegido, ''
+                        ))
                 for path in (HOME/'.local/share/applications').glob('*.desktop'):
                     add(path,'Local',path.stem,'—')
                 q.put((sorted(found,key=lambda r:(r[0].casefold(),r[2])),None))
@@ -1344,7 +1448,7 @@ class App:
                 if filt!='Todos' and not kind.startswith(filt):continue
                 if term not in ' '.join((name,desc,pkg,kind)).casefold():continue
                 key=str(i);displayed[key]=r;tree.insert('','end',iid=key,text=name,image=image_for(icon),values=(desc,kind,size))
-            status.set(f'{len(displayed)} aplicativos / atalhos exibidos. Componentes ocultos e locais: somente consulta.')
+            status.set(f'{len(displayed)} aplicativos / atalhos exibidos. Componentes essenciais protegidos.')
         def check():
             nonlocal busy
             if not w.winfo_exists():return
@@ -1364,10 +1468,111 @@ class App:
             name,desc,kind,size,pkg,icon,exe,hidden,path=r
             messagebox.showinfo('Detalhes do aplicativo',f'Aplicativo: {name}\n\nDescrição: {desc}\n\nOrigem: {kind}\nPacote: {pkg}\nTamanho: {size}\nComando: {exe}\nAtalho: {path}\nTipo: '+('Atalho técnico/oculto' if hidden else 'Aplicativo gráfico'),parent=w)
         def uninstall():
+            import re
             r=selected()
             if not r:return
             name,desc,kind,size,pkg,icon,exe,hidden,path=r
-            if hidden or kind=='Local':messagebox.showwarning('Somente consulta','Este atalho não tem remoção automática disponível.',parent=w);return
+            if kind == 'Local' or (hidden and kind != 'RPM'):
+                messagebox.showwarning(
+                    'Somente consulta',
+                    'Este atalho não tem remoção automática disponível.',
+                    parent=w
+                )
+                return
+
+            if kind == 'RPM':
+                import re
+
+                if not pkg or not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9._+~-]*', pkg):
+                    messagebox.showwarning(
+                        'Pacote invalido',
+                        'Não foi possível identificar o pacote RPM.',
+                        parent=w
+                    )
+                    return
+
+                consulta = subprocess.run(
+                    ['/usr/bin/rpm', '-q', '--qf',
+                     '%{NAME}\\n', '--', pkg],
+                    capture_output=True,
+                    text=True
+                )
+
+                if consulta.returncode != 0 or pkg not in consulta.stdout.splitlines():
+                    messagebox.showwarning(
+                        'Pacote não localizado',
+                        'O pacote RPM não foi confirmado no sistema.',
+                        parent=w
+                    )
+                    return
+
+                dono = subprocess.run(
+                    ['/usr/bin/rpm', '-qf', '--qf',
+                     '%{NAME}\\n', '--', str(path)],
+                    capture_output=True,
+                    text=True
+                )
+
+                if dono.returncode != 0 or pkg not in dono.stdout.splitlines():
+                    messagebox.showwarning(
+                        'Pacote não confirmado',
+                        'Não foi possível confirmar o proprietário deste atalho.',
+                        parent=w
+                    )
+                    return
+            if kind == 'Snap':
+                protegidos_snap = {
+                    'core', 'core18', 'core20',
+                    'core22', 'core24', 'core26',
+                    'snapd', 'bare', 'lxd',
+                    'snapcraft', 'naldo-system-cleaner'
+                }
+
+                if pkg in protegidos_snap or hidden:
+                    messagebox.showwarning(
+                        'Protegido',
+                        'Este componente Snap esta protegido.',
+                        parent=w
+                    )
+                    return
+
+                if not re.fullmatch(
+                    r'[a-z0-9][a-z0-9-]*', pkg
+                ):
+                    messagebox.showwarning(
+                        'Pacote invalido',
+                        'Nome do pacote Snap invalido.',
+                        parent=w
+                    )
+                    return
+
+                dados = query(['snap', 'list', pkg])
+
+                registros = [
+                    linha.split() for linha in dados[1:]
+                    if linha.split()
+                    and linha.split()[0] == pkg
+                ]
+
+                if not registros:
+                    messagebox.showwarning(
+                        'Pacote nao localizado',
+                        'Este Snap nao foi confirmado.',
+                        parent=w
+                    )
+                    return
+
+                notas = registros[0][-1].split(',')
+
+                if any(n in notas for n in
+                       ('base', 'core', 'snapd')):
+                    messagebox.showwarning(
+                        'Protegido',
+                        'Componente essencial do Snap.',
+                        parent=w
+                    )
+                    return
+
             protected=('plasma','kwin','kde','gnome-shell','gnome-session','systemd','kernel','dnf','rpm','flatpak','snapd','sudo','glibc','python3','polkit','sddm','gdm','xorg','wayland','fedora','NetworkManager','dolphin','konsole','systemsettings','discover','akonadi','anaconda')
             if kind=='RPM' and any(pkg.lower()==x.lower() or pkg.lower().startswith(x.lower()+'-') for x in protected):messagebox.showwarning('Protegido','Este pacote pode integrar o sistema ou a área de trabalho.',parent=w);return
             if not messagebox.askyesno('Desinstalar',f'Desinstalar {name}?\nPacote: {pkg} ({kind})\n\nOutros aplicativos podem compartilhar este pacote. Confira a transação e cancele se houver remoções indesejadas.',parent=w):return
