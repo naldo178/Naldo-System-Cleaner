@@ -2,7 +2,7 @@
 
 ![Icone](snap/gui/naldo-system-cleaner.png)
 
-## Versão 1.9 Beta
+## Versão 2.0 Beta
 
 Aplicativo de limpeza e monitoramento para Linux.
 
@@ -31,3 +31,12 @@ Confira os arquivos antes de confirmar exclusões.
 Esta é uma versão beta.
 
 Desenvolvido por Naldo Silva.
+
+
+## Atualizacao 2.0 Beta
+- Nova area de suporte e melhorias.
+- Copiar e-mail de contato.
+- Relatar erros e enviar sugestoes.
+- Doacoes via Pix preservadas.
+
+Contato: josinaldosilva178@gmail.com

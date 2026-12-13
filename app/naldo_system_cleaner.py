@@ -96,7 +96,7 @@ class App:
         self.busy = False
         self.q = queue.Queue()
 
-        root.title("Naldo System Cleaner • 1.9 Beta")
+        root.title("Naldo System Cleaner • 2.0 Beta")
         root.configure(bg=BG)
         root.resizable(False, False)
 
@@ -794,6 +794,144 @@ class App:
         payload+=f'{binascii.crc_hqx(payload.encode(),0xffff):04X}'
         self.button(w,'Pix Copia e Cola',lambda:copy(payload)).pack(fill='x',padx=30,ipady=6)
         tk.Label(w,textvariable=result,bg=BG,fg=GREEN).pack(pady=8);self.button(w,'Fechar',w.destroy).pack()
+
+        def _naldo_adicionar_suporte(janela):
+            import tkinter as tk
+            import webbrowser
+            import urllib.parse
+            import platform
+            from tkinter import messagebox
+
+            email = "josinaldosilva178@gmail.com"
+            aplicativo = 'Naldo System Cleaner'
+            versao = '2.0 Beta'
+
+            if getattr(janela, "_naldo_suporte", False):
+                return
+
+            janela.update_idletasks()
+
+            if any(c.winfo_manager() == "grid"
+                   for c in janela.winfo_children()):
+                raise RuntimeError("Layout grid precisa de ajuste individual")
+
+            janela._naldo_suporte = True
+
+            fundo = janela.cget("bg")
+            verde = "#39d3ae"
+            branco = "#edf6f7"
+
+            painel = tk.Frame(janela, bg=fundo)
+
+            fechar = next(
+                (c for c in janela.winfo_children()
+                 if isinstance(c, tk.Button)
+                 and c.cget("text").strip().lower() == "fechar"
+                 and c.winfo_manager() == "pack"),
+                None
+            )
+
+            opcoes = dict(fill="x", padx=25, pady=8)
+
+            if fechar is not None:
+                opcoes["before"] = fechar
+
+            painel.pack(**opcoes)
+
+            tk.Frame(
+                painel, bg="#394b58", height=1
+            ).pack(fill="x", pady=6)
+
+            tk.Label(
+                painel,
+                text="Suporte e melhorias",
+                font=("Sans", 15, "bold"),
+                fg=verde, bg=fundo
+            ).pack(pady=5)
+
+            tk.Label(
+                painel,
+                text="Encontrou algum erro ou tem uma sugestão?\n"
+                     "Ajude a melhorar nossos aplicativos.",
+                font=("Sans", 10),
+                fg=branco, bg=fundo,
+                wraplength=340,
+                justify="center"
+            ).pack(pady=4)
+
+            tk.Label(
+                painel,
+                text=email,
+                font=("Sans", 10, "bold"),
+                fg="#8dd9ff", bg=fundo
+            ).pack(pady=5)
+
+            def copiar():
+                janela.clipboard_clear()
+                janela.clipboard_append(email)
+                janela.update_idletasks()
+                aviso.config(text="E-mail copiado!")
+
+            def enviar():
+                assunto = f"Suporte - {aplicativo} {versao}"
+
+                corpo = (
+                    "Olá, Naldo!\n\n"
+                    f"Aplicativo: {aplicativo}\n"
+                    f"Versão: {versao}\n"
+                    f"Sistema: {platform.system()}\n\n"
+                    "Descrição do erro encontrado:\n\n"
+                    "Sugestão de melhoria:\n\n"
+                    "Obrigado!"
+                )
+
+                link = "mailto:" + email + "?" + urllib.parse.urlencode(
+                    {"subject": assunto, "body": corpo},
+                    quote_via=urllib.parse.quote
+                )
+
+                if not webbrowser.open(link):
+                    messagebox.showinfo(
+                        "Suporte",
+                        "Entre em contato pelo e-mail:\n" + email,
+                        parent=janela
+                    )
+
+            tk.Button(
+                painel,
+                text="Copiar e-mail",
+                command=copiar,
+                font=("Sans", 10, "bold"),
+                bg="#dadbd5", fg="#161616",
+                cursor="hand2"
+            ).pack(fill="x", pady=3, ipady=5)
+
+            tk.Button(
+                painel,
+                text="Relatar erros ou sugerir melhorias",
+                command=enviar,
+                font=("Sans", 10, "bold"),
+                bg="#dadbd5", fg="#161616",
+                cursor="hand2"
+            ).pack(fill="x", pady=3, ipady=5)
+
+            aviso = tk.Label(
+                painel,
+                text="Sua opinião é importante!",
+                fg=verde, bg=fundo,
+                font=("Sans", 9)
+            )
+
+            aviso.pack(pady=5)
+
+            janela.update_idletasks()
+
+            largura = max(janela.winfo_width(), janela.winfo_reqwidth())
+            altura = max(janela.winfo_height(), janela.winfo_reqheight())
+
+            janela.geometry(f"{largura}x{altura}")
+
+        _naldo_adicionar_suporte(w)
     def settings(self):
         w=self.window('Configurações');self.label(w,'Idade mínima dos arquivos de cache').pack(padx=20,pady=12)
         age=tk.StringVar(value=str(self.age));ttk.Combobox(w,textvariable=age,values=('0','1','7','14','30'),state='readonly',width=8).pack()
